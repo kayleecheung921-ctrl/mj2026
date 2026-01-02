@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2026 Mahjong - Enter Key + Delete</title>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        /* 你的所有原始樣式 */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Nunito', sans-serif; background: linear-gradient(135deg, #FCE1F3 0%, #D7E9FF 50%, #CDEAC0 100%); min-height: 100vh; padding: 20px; }
+        .container { max-width: 1000px; margin: 0 auto; }
+        h1 { text-align: center; color: #FF8AB3; font-size: 2.5em; margin-bottom: 10px; }
+        .subtitle { text-align: center; color: #666; margin-bottom: 30px; }
+        .input-card { background: white; border-radius: 20px; padding: 30px; margin-bottom: 30px; box-shadow: 0 15px 35px rgba(0,0,0,0.1); display: flex; flex-wrap: wrap; gap: 15px; align-items: center; justify-content: center; }
+        select, input[type="number"], input[type="date"] { padding: 12px 15px; border: 3px solid #BDE0FE; border-radius: 12px; font-size: 16px; font-family: inherit; min-width: 140px; }
+        button { background: linear-gradient(135deg, #FF8AB3, #FFB3D1); color: white; border: none; padding: 15px 30px; border-radius: 25px; font-size: 18px; font-weight: 700; cursor: pointer; transition: transform 0.2s; }
+        button:hover { transform: scale(1.05); }
+        .stats-card { background: white; border-radius: 20px; padding: 30px; box-shadow: 0 15px 35px rgba(0,0,0,0.1); overflow: hidden; margin-bottom: 20px; }
+        table { width: 100%; border-collapse: collapse; }
+        th { background: linear-gradient(135deg, #FFC8DD, #FF8AB3); color: white; padding: 20px; text-align: left; font-weight: 700; }
+        td { padding: 18px 20px; border-bottom: 1px solid #eee; }
+        .positive { background: #CDEAC0 !important; font-weight: 700; }
+        .negative { background: #FFB3BA !important; font-weight: 700; }
+        .delete-btn { background: linear-gradient(135deg, #FF6B6B, #FF8E8E) !important; padding: 8px 12px !important; font-size: 14px !important; border-radius: 15px !important; min-width: auto !important; }
+        .delete-btn:hover { transform: scale(1.1) !important; }
+        tr:hover { background: #f0f8ff !important; }
+        .status { text-align: center; margin: 10px 0; padding: 10px; border-radius: 10px; font-weight: 700; }
+        .connected { background: #CDEAC0; color: #2E7D32; }
+        @media (max-width: 768px) { .input-card { flex-direction: column; } th, td { padding: 12px 8px; font-size: 14px; } select, input { min-width: 100%; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎰 2026 Mahjong Records 🎰</h1>
+        <p class="subtitle">Press ENTER to add! 🗑️ to delete. Real-time sync!</p>
+        
+        <div id="status" class="status connected">🟢 Ready (Press Enter to submit)</div>
+        
+        <!-- 🔥 支援 Enter 鍵的輸入區 -->
+        <div class="input-card">
+            <input type="date" id="dateInput" value="2026-01-02">
+            <select id="playerSelect">
+                <option>Gina </option><option>Anders </option><option>Kaylee </option>
+                <option>Philip </option><option>Rosie </option><option>Anfern </option>
+            </select>
+            <input type="number" id="winInput" placeholder="Win HKD (Enter)" min="0" step="10">
+            <input type="number" id="loseInput" placeholder="Lose HKD (Enter)" min="0" step="10">
+            <button onclick="addRecord()">Add ✨</button>
+        </div>
+        
+        <div class="stats-card">
+            <h3>📊 Records (🗑️ Delete)</h3>
+            <table id="recordsTable">
+                <thead><tr><th>Date</th><th>Player</th><th>Win</th><th>Lose</th><th>Net</th><th></th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+        
+        <div class="stats-card">
+            <h3>💰 Totals</h3>
+            <table id="totalsTable">
+                <thead><tr><th>Player</th><th>Win</th><th>Lose</th><th>Net</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.13.1/firebase-app.js';
+        import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, serverTimestamp, orderBy, query } from 'https://www.gstatic.com/firebasejs/10.13.1/firebase-firestore.js';
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyD3QrCLU4Y8J1QW3qZzmxj9qfxyaF5jFxI",
+            authDomain: "mahjong-2026.firebaseapp.com",
+            projectId: "mahjong-2026",
+            storageBucket: "mahjong-2026.firebasestorage.app",
+            messagingSenderId: "437677607060",
+            appId: "1:437677607060:web:ec4cbe0e1dbc3faf5d8c81"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const recordsRef = collection(db, 'mahjong_records');
+
+        const players = ['Gina', 'Anders', 'Kaylee', 'Philip', 'Rosie', 'Anfern'];
+
+        // 🔥 Enter 鍵監聽（任一輸入框按 Enter 都提交）
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && 
+                (document.activeElement.id === 'winInput' || 
+                 document.activeElement.id === 'loseInput' ||
+                 document.activeElement.id === 'dateInput')) {
+                e.preventDefault();
+                addRecord();
+            }
+        });
+
+        // 即時監聽
+        const q = query(recordsRef, orderBy('timestamp', 'desc'));
+        onSnapshot(q, (snapshot) => {
+            const records = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+            document.getElementById('status').innerHTML = `🟢 Live (${records.length} records)`;
+            updateTables(records);
+        });
+
+        window.addRecord = async () => {
+            const date = document.getElementById('dateInput').value;
+            const playerText = document.getElementById('playerSelect').value;
+            const player = playerText.split(' ')[0];
+            const win = parseFloat(document.getElementById('winInput').value) || 0;
+            const lose = parseFloat(document.getElementById('loseInput').value) || 0;
+
+            if (!date || win + lose === 0) {
+                alert('請填日期和金額！');
+                return;
+            }
+
+            await addDoc(recordsRef, {
+                date, player, win, lose, net: win - lose,
+                playerDisplay: playerText,
+                timestamp: serverTimestamp()
+            });
+
+            document.getElementById('winInput').value = '';
+            document.getElementById('loseInput').value = '';
+        };
+
+        window.deleteRecord = async (recordId) => {
+            if (confirm('刪除這筆？所有人會同步看到')) {
+                await deleteDoc(doc(db, 'mahjong_records', recordId));
+            }
+        };
+
+        function updateTables(records) {
+            // 記錄表
+            document.querySelector('#recordsTable tbody').innerHTML = records.slice(0, 50).map(r => `
+                <tr>
+                    <td>${r.date || 'N/A'}</td>
+                    <td>${r.playerDisplay || r.player}</td>
+                    <td>$${r.win?.toLocaleString() || 0}</td>
+                    <td>$${r.lose?.toLocaleString() || 0}</td>
+                    <td class="${r.net > 0 ? 'positive' : 'negative'}">${r.net > 0 ? '+' : ''}$${Math.abs(r.net || 0).toLocaleString()}</td>
+                    <td><button class="delete-btn" onclick="deleteRecord('${r.id}')">🗑️</button></td>
+                </tr>
+            `).join('');
+
+            // 總計
+            const totals = {};
+            players.forEach(p => totals[p] = {win:0,lose:0});
+            records.forEach(r => { if (totals[r.player]) { totals[r.player].win += r.win || 0; totals[r.player].lose += r.lose || 0; } });
+
+            document.querySelector('#totalsTable tbody').innerHTML = players.map(p => {
+                const net = totals[p].win - totals[p].lose;
+                const cls = net > 0 ? 'positive' : net < 0 ? 'negative' : '';
+                return `<tr class="${cls}"><td><strong>${p}</strong></td><td>$${totals[p].win.toLocaleString()}</td><td>$${totals[p].lose.toLocaleString()}</td><td><strong>${net>0?'+' : ''}$${net.toLocaleString()}</strong></td></tr>`;
+            }).join('');
+        }
+    </script>
+</body>
+</html>
